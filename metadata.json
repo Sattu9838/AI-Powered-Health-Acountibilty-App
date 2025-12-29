@@ -1,0 +1,10 @@
+
+{
+  "name": "STRIDE - Daily Gym Habit Protocol",
+  "description": "A high-performance habit tracker using Gemini 2.5 Flash for gym verification, image editing, and Veo video synthesis.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ]
+}
