@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IronWill - Daily Habit Builder</title>
+    <style>
+        :root {
+            --primary: #FF4C29; /* Gym Orange */
+            --dark: #082032;
+            --darker: #2C394B;
+            --light: #F7F7F7;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--dark);
+            color: var(--light);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 { text-transform: uppercase; letter-spacing: 2px; border-bottom: 2px solid var(--primary); }
+
+        .timeline-container {
+            position: relative;
+            max-width: 600px;
+            width: 100%;
+            margin-top: 40px;
+        }
+
+        /* The vertical line connecting days */
+        .timeline-line {
+            position: absolute;
+            left: 50%;
+            top: 0;
+            bottom: 0;
+            width: 4px;
+            background: #334756;
+            transform: translateX(-50%);
+            z-index: 0;
+        }
+
+        .day-box {
+            background-color: var(--darker);
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 40px;
+            position: relative;
+            z-index: 1;
+            border: 1px solid #444;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            transition: transform 0.3s;
+        }
+
+        .day-box:hover { transform: translateY(-2px); }
+
+        /* Status Colors */
+        .day-box.completed { border: 2px solid #2ecc71; }
+        .day-box.pending { border: 2px solid var(--primary); }
+        .day-box.missed { border: 2px solid #e74c3c; opacity: 0.8; }
+
+        .day-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        .day-number { font-size: 1.5em; font-weight: bold; color: var(--primary); }
+        .date-display { font-size: 0.9em; color: #ccc; }
+
+        .proof-section {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        
+        img.proof-img {
+            width: 100%;
+            border-radius: 5px;
+            max-height: 300px;
+            object-fit: cover;
+            border: 2px solid #555;
+        }
+
+        .meta-info {
+            font-size: 0.8em;
+            color: #888;
+            margin-top: 10px;
+            background: rgba(0,0,0,0.2);
+            padding: 5px;
+            border-radius: 4px;
+        }
+
+        /* Button Styling */
+        button {
+            padding: 10px 20px;
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:disabled { background-color: #555; cursor: not-allowed; }
+        
+        .add-day-btn {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            border-radius: 50px;
+            width: 60px;
+            height: 60px;
+            font-size: 24px;
+            box-shadow: 0 4px 10px rgba(255, 76, 41, 0.4);
+            z-index: 100;
+        }
+
+        .broken-streak-alert {
+            background: #e74c3c;
+            color: white;
+            padding: 10px;
+            text-align: center;
+            margin-bottom: 10px;
+            border-radius: 5px;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Daily Habit Tracker</h1>
+
+    <button class="add-day-btn" onclick="addNextDay()" title="Start Next Day">+</button>
+
+    <div class="timeline-container" id="timeline">
+        <div class="timeline-line"></div>
+
+        {% if not days %}
+            <div style="text-align: center; padding: 20px;">
+                <p>No habits started yet.</p>
+                <button onclick="addNextDay()">Start Day 1</button>
+            </div>
+        {% endif %}
+
+        {% for day in days %}
+            <div class="day-box {% if day.is_completed %}completed{% else %}pending{% endif %}" id="day-{{ day.id }}">
+                <div class="day-header">
+                    <span class="day-number">Day {{ day.day_number }}</span>
+                    <span class="date-display">{{ day.date_str }}</span>
+                </div>
+
+                <div class="proof-section">
+                    {% if day.is_completed %}
+                        <img src="/uploads/{{ day.image_path }}" class="proof-img" alt="Gym Proof">
+                        <div class="meta-info">
+                            <strong>Location:</strong> {{ day.location_info }}<br>
+                            <strong>Weather/AQI:</strong> {{ day.weather_info }}<br>
+                            <span style="color:#2ecc71">✔ Verified Immutable Record</span>
+                        </div>
+                    {% else %}
+                        <div id="upload-ui-{{ day.id }}">
+                            <p>Upload your gym photo to unlock this day.</p>
+                            <input type="file" id="file-{{ day.id }}" accept="image/*">
+                            <button onclick="uploadProof({{ day.id }})">Upload & Verify</button>
+                            <p id="status-{{ day.id }}" style="font-size:0.8em; margin-top:5px;"></p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% endfor %}
+    </div>
+
+    <script>
+        // GEOLOCATION
+        let userLat = null;
+        let userLon = null;
+
+        window.onload = function() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        userLat = position.coords.latitude;
+                        userLon = position.coords.longitude;
+                        console.log("Location acquired:", userLat, userLon);
+                    },
+                    (error) => { console.warn("Location access denied."); }
+                );
+            }
+        };
+
+        function addNextDay() {
+            fetch('/add_day', { method: 'POST' })
+            .then(response => response.json())
+            .then(data => {
+                if(data.status === 'success') {
+                    window.location.reload();
+                }
+            });
+        }
+
+        function uploadProof(dayId) {
+            const fileInput = document.getElementById(`file-${dayId}`);
+            const statusText = document.getElementById(`status-${dayId}`);
+            
+            if(fileInput.files.length === 0) {
+                alert("Please select a file.");
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+            formData.append('day_id', dayId);
+            if(userLat) {
+                formData.append('lat', userLat);
+                formData.append('lon', userLon);
+            }
+
+            statusText.innerText = "Analyzing image with AI...";
+            statusText.style.color = "yellow";
+
+            fetch('/upload_proof', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if(data.success) {
+                    statusText.innerText = "Success! " + data.ai_note;
+                    statusText.style.color = "#2ecc71";
+                    setTimeout(() => window.location.reload(), 1500);
+                } else {
+                    statusText.innerText = "Rejected: " + data.message;
+                    statusText.style.color = "#e74c3c";
+                }
+            })
+            .catch(err => {
+                statusText.innerText = "Error uploading.";
+                console.error(err);
+            });
+        }
+    </script>
+</body>
+</html>
